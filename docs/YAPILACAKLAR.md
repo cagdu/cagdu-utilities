@@ -10,6 +10,44 @@
 > ayrıca Node 20 / 22 / 25, Express 4 / 5 ve Redis 4 / 5 ile çalıştırıldı.
 > Kullanıcıyı etkileyen değişiklikler: [CHANGELOG.md](../CHANGELOG.md).
 
+
+---
+
+## Açık — evo-gate entegrasyonundan kalanlar (2026-10-21)
+
+> evo-gate (Bun ile tek exe Windows servisi) için yapılan `registerModule` / gömülü jsonc-parser / `createFileLogger`
+> değişiklikleri `feat/bun-compile` dalında geliştirildi, `main`'e merge edildi ve **0.2.3** olarak yayınlandı.
+> Aşağıdakiler o çalışmadan kalan temizlik ve takip işleri. Yapılan her maddeyi buraya **Yapılan** notuyla işaretleyin.
+
+### Temizlik (hemen yapılabilir)
+
+- [ ] **CHANGELOG sürüm başlığı yayınlanan sürümle uyuşmuyor.** `CHANGELOG.md`'de `## [0.3.0] - 2026-10-21` yazıyor,
+  paket ise 0.2.3 olarak yayınlandı (`26b5257 fix(version): sürüm numarasını 0.2.3 olarak geri al`). Başlığı
+  `## [0.2.3] - 2026-10-21` yap; o bölüme nodemailer devDependency güncellemesini (`9e32694`, ^6.9.15 → ^10.1.7) ekle.
+  Not: o bölümün girişi "Kırıcı değişiklik yok" demeli; tek davranış farkı aşağıda (sürücülerin geç yüklenmesi).
+- [ ] **Merge edilmiş worktree ve dal kaldırılmalı.** `../cagdu-utilities-bun` worktree'si (`feat/bun-compile`, `9395111`,
+  `main`'in atası) artık gereksiz:
+  `git worktree remove ../cagdu-utilities-bun && git branch -d feat/bun-compile`.
+  Worktree'de yalnızca git'e girmeyen dosyalar var (`node_modules/`, `dist/`, `cagdu-utilities-0.3.0.tgz`); `remove`
+  reddederse içeriğe bakıp `--force` kullanmak güvenli (hepsi yeniden üretilebilir). evo-gate artık npm'den `^0.2.3`
+  kullanıyor, bu tarball'a bağlı değil.
+- [ ] **Uygulanmış stash girdisi silinmeli.** `stash@{0}: On main: kullanici: nodemailer ^10.1.7 (merge öncesi)`; içeriği
+  `9e32694` ile commit'lendi: `git stash show -p stash@{0}` ile kontrol edip `git stash drop stash@{0}`.
+
+### Takip
+
+- [ ] **Diğer uygulamaları ^0.2.3'e geçir** (kotatsu, catflap, makro-pavo-agent, api, agent). Kırıcı değişiklik yok; tek
+  davranış farkı: `MssqlService` / `PostgresService` sürücüyü modül yüklenirken değil **ilk bağlantıda** arar
+  (sürücü kurulu değilse hata açılışta değil ilk sorguda çıkar). Bun ile tek exe derleyen uygulamalar sürücüyü
+  `util.registerModule("mssql", sql)` ile vermeli (README → "Tek dosya derleme (Bun)").
+- [ ] **catflap'teki jsonc-parser yönlendirme eklentisi artık gereksiz** (0.2.3 jsonc-parser'ı gömülü taşıyor); kaldırılabilir.
+- [ ] **cagd-log desteğinin kaldırılması** (README'de "kullanımdan kalkacak"): her satırda log dosyasının tamamını okuyup
+  yeniden yazıyor, uzun çalışan servislerde yavaşlar. Uygulamalar `util.createFileLogger` + `util.setLogger`'a geçince
+  `src/util/logger.ts`'deki cagd-log çözümlemesi ve `cagd-log` peer bağımlılığı kaldırılabilir (kırıcı → minor artış).
+- [ ] **CI (`.github/workflows/ci.yml`) Bun ile derleme testini atlıyor**: `test/bundle.test.js`'deki
+  "bun ile tek dosya derlenen uygulama config yükler" testi Bun yoksa skip. CI'a `oven-sh/setup-bun@v2` eklenirse bu
+  test de koşar.
+
 ---
 
 ## P0 — Hatalar
