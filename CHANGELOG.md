@@ -6,23 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/)'a dayanır. 0.x 
 
 ## [0.2.4] - 2026-12-22
 
-### Eklenenler
-
-- `util.createFileLogger` için yeni seçenekler (hepsi isteğe bağlı; verilmezse davranış ve satır biçimi aynı):
-  - `maxBytes` / `maxFilesPerDay`: gün içi boyut sınırı. Sınır aşılacaksa `<prefix>-YYYY-MM-DD.1.log`, `.2.log` ... açılır,
-    parça sayısı aşılırsa o günün en eski parçası silinir. Boyut bellekte tutulur; süreç yeniden başlarsa o günün son parçasından devam edilir.
-    `retentionDays` temizliği parçaları da tanır.
-  - `console: LogLevel`: konsol için ayrı seviye (ör. `"warn"`); dosya ve tampon `level`'a göre çalışır. `true`/`false` eskisi gibi.
-  - `structured`: kayıt `{ time, level, message, data }` olur (`LogEntry.data?: unknown[]`); `bigint` metne, `Error` güvenli alanlarıyla,
-    döngüsel değer `inspect` metnine çevrilir.
-  - `serializeError(err)`: `Error` nesnelerinin yazılış biçimini değiştirir.
-- Test: kök paketi ve `cagdu-utilities/util`'i içe aktarmanın config okumadığı, dosya oluşturmadığı ve `process.env`'e bakmadığı doğrulanır.
-
-### Düzeltilenler
-
-- `util.createFileLogger`: `Error` nesneleri (argümanın kendisi ya da bir nesnenin içinde) artık yalnızca `name`, `message`, `code`, `status`,
-  `stack` ve `cause` (aynı kuralla, en çok 3 seviye) ile yazılır. Önceden `log.error("...", err)` bir `AxiosServiceError`/`AxiosError`'ın
-  `config.headers` alanını (`Authorization`, API anahtarları) ve istek gövdesini dosyaya, `recent()` tamponuna ve konsola yazıyordu.
+- `createFileLogger`: `maxBytes`, `maxFilesPerDay`, `console: LogLevel`, `structured`, `serializeError` seçenekleri.
+- `createFileLogger`: hata nesneleri artık başlık ve istek gövdesi yazmıyor.
 
 ## [0.2.3] - 2026-10-21
 
