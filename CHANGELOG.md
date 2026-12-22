@@ -4,6 +4,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/)'a dayanır. 0.x 
 
 ## [Unreleased]
 
+- `createExpressApp`: express-rate-limit 8.x'in `DeprecationWarning`'i giderildi (adlı `rateLimit` dışa aktarımı kullanılıyor; 7.x ile de uyumlu).
+
 ## [0.2.4] - 2026-12-22
 
 - `createFileLogger`: `maxBytes`, `maxFilesPerDay`, `console: LogLevel`, `structured`, `serializeError` seçenekleri.
