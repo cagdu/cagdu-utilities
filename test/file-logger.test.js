@@ -190,4 +190,158 @@ describe("util.createFileLogger", () => {
 			assert.match(row.message, /\[Circular/);
 		});
 	});
+
+	test("serializeError verilince onun döndürdüğü yazılır", () => {
+		make({ structured: true, serializeError: err => ({ kind: err.name, url: err.details?.config?.url }) });
+		logger.error("olmadı", secretAxiosError());
+		const [row] = lines(path.join(dir, "app-2026-10-21.log"));
+		assert.deepEqual(row.data, [{ kind: "AxiosServiceError", url: "/x" }]);
+		make({ serializeError: err => `özel:${err.message}` });
+		logger.error(new Error("x"));
+		assert.equal(logger.recent().at(-1).message, "'özel:x'");
+	});
+
+	describe("maxBytes / maxFilesPerDay", () => {
+		const files = () => fs.readdirSync(dir).sort();
+		const line = n => `satır ${String(n).padStart(3, "0")}`;
+
+		test("sınır aşılacaksa sıradaki parça açılır, en eski parça silinir", () => {
+			make({ maxBytes: 100, maxFilesPerDay: 3 });
+			logger.info(line(1));
+			const size = fs.statSync(path.join(dir, "app-2026-10-21.log")).size;
+			assert.ok(size < 100 && size * 2 > 100, `satır boyutu ${size}`);
+			logger.info(line(2));
+			assert.deepEqual(files(), ["app-2026-10-21.1.log", "app-2026-10-21.log"]);
+			assert.equal(lines(path.join(dir, "app-2026-10-21.1.log"))[0].message, line(2));
+			logger.info(line(3));
+			logger.info(line(4));
+			assert.deepEqual(files(), ["app-2026-10-21.1.log", "app-2026-10-21.2.log", "app-2026-10-21.3.log"]);
+			assert.equal(lines(path.join(dir, "app-2026-10-21.3.log"))[0].message, line(4));
+		});
+
+		test("yeni bir logger aynı gün kaldığı parçadan devam eder", () => {
+			// her satır ~80 bayt: parça başına 2 satır
+			make({ maxBytes: 200 });
+			logger.info(line(1));
+			logger.info(line(2));
+			logger.info(line(3));
+			assert.deepEqual(files(), ["app-2026-10-21.1.log", "app-2026-10-21.log"]);
+			logger.close();
+			make({ maxBytes: 200 });
+			logger.info(line(4));
+			assert.deepEqual(files(), ["app-2026-10-21.1.log", "app-2026-10-21.log"]);
+			assert.deepEqual(
+				lines(path.join(dir, "app-2026-10-21.1.log")).map(r => r.message),
+				[line(3), line(4)],
+			);
+			logger.info(line(5));
+			assert.deepEqual(
+				lines(path.join(dir, "app-2026-10-21.2.log")).map(r => r.message),
+				[line(5)],
+			);
+		});
+
+		test("boyut her satırda ölçülmez, bellekte tutulur", () => {
+			make({ maxBytes: 10_000 });
+			logger.info("ilk");
+			const original = fs.statSync;
+			let calls = 0;
+			fs.statSync = (...a) => (calls++, original(...a));
+			try {
+				for (let i = 0; i < 20; i++) logger.info(line(i));
+			} finally {
+				fs.statSync = original;
+			}
+			assert.equal(calls, 0);
+		});
+
+		test("retentionDays parçaları da siler", () => {
+			fs.mkdirSync(dir, { recursive: true });
+			for (const name of ["app-2026-09-01.log", "app-2026-09-01.1.log", "app-2026-09-01.12.log", "app-2026-10-15.2.log", "other-2026-09-01.1.log"]) fs.writeFileSync(path.join(dir, name), "x\n");
+			make({ retentionDays: 30 });
+			logger.info("başla");
+			assert.deepEqual(files(), ["app-2026-10-15.2.log", "app-2026-10-21.log", "other-2026-09-01.1.log"]);
+		});
+	});
+
+	describe("console seviyesi", () => {
+		test("console: 'warn' iken info konsola gitmez ama dosyaya gider", () => {
+			const out = captureConsole(() => {
+				make({ console: "warn" });
+				logger.info("bilgi");
+				logger.warn("uyarı");
+				logger.error("hata");
+			});
+			assert.deepEqual(
+				out.map(o => [o.k, o.text.replace(/^\[[^\]]+\] /, "")]),
+				[
+					["warn", "WARN uyarı"],
+					["error", "ERROR hata"],
+				],
+			);
+			assert.deepEqual(
+				lines(path.join(dir, "app-2026-10-21.log")).map(r => r.message),
+				["bilgi", "uyarı", "hata"],
+			);
+		});
+
+		test("console: true level'ı kullanır; level yüksekse o geçerlidir", () => {
+			const out = captureConsole(() => {
+				make({ console: true, level: "info" });
+				logger.debug("d");
+				logger.info("i");
+				make({ console: "debug", level: "error" });
+				logger.warn("w");
+				logger.error("e");
+				make({ console: false });
+				logger.error("sessiz");
+			});
+			assert.deepEqual(
+				out.map(o => o.text.replace(/^\[[^\]]+\] /, "")),
+				["INFO i", "ERROR e"],
+			);
+		});
+	});
+
+	describe("structured", () => {
+		test("ilk metin message, kalanlar data; bigint metne, Error güvenli alanlarla", () => {
+			const out = captureConsole(() => {
+				make({ structured: true, console: true });
+				logger.info("sipariş", { id: 7n, tags: ["a"] }, 3, null);
+				logger.error("istek başarısız", secretAxiosError());
+				logger.warn({ only: true });
+				logger.info("yalın");
+			});
+			const raw = fs.readFileSync(path.join(dir, "app-2026-10-21.log"), "utf8");
+			assert.doesNotMatch(raw, /gizli-123/);
+			assert.doesNotMatch(out.map(o => o.text).join("\n"), /gizli-123/);
+			const rows = lines(path.join(dir, "app-2026-10-21.log"));
+			assert.deepEqual(rows[0], { time: rows[0].time, level: "info", message: "sipariş", data: [{ id: "7", tags: ["a"] }, 3, null] });
+			assert.equal(rows[1].message, "istek başarısız");
+			const [err] = rows[1].data;
+			assert.deepEqual(Object.keys(err), ["name", "message", "code", "status", "stack", "cause"]);
+			assert.equal(err.name, "AxiosServiceError");
+			assert.equal(err.code, "ERR_BAD_REQUEST");
+			assert.equal(err.status, 401);
+			assert.match(err.stack, /\n\s+at /);
+			assert.equal(err.cause.name, "AxiosError");
+			assert.equal(err.cause.cause, undefined);
+			assert.deepEqual(rows[2], { time: rows[2].time, level: "warn", message: "", data: [{ only: true }] });
+			assert.deepEqual(Object.keys(rows[3]), ["time", "level", "message"]);
+			assert.deepEqual(logger.recent()[0].data, rows[0].data);
+			assert.match(out[0].text, /INFO sipariş \{ id: 7n, tags: \[ 'a' \] \} 3 null$/);
+		});
+
+		test("döngüsel nesne süreci düşürmez, inspect metnine düşer", () => {
+			make({ structured: true });
+			const loop = { name: "döngü" };
+			loop.self = loop;
+			logger.info("döngü", loop, () => 1, undefined);
+			const [row] = lines(path.join(dir, "app-2026-10-21.log"));
+			assert.equal(typeof row.data[0], "string");
+			assert.match(row.data[0], /Circular/);
+			assert.match(row.data[0], /döngü/);
+			assert.equal(row.data[2], "undefined");
+		});
+	});
 });
