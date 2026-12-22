@@ -4,6 +4,18 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/)'a dayanır. 0.x 
 
 ## [Unreleased]
 
+### Eklenenler
+
+- `util.createFileLogger` için yeni seçenekler (hepsi isteğe bağlı; verilmezse davranış ve satır biçimi aynı):
+  - `maxBytes` / `maxFilesPerDay`: gün içi boyut sınırı. Sınır aşılacaksa `<prefix>-YYYY-MM-DD.1.log`, `.2.log` ... açılır,
+    parça sayısı aşılırsa o günün en eski parçası silinir. Boyut bellekte tutulur; süreç yeniden başlarsa o günün son parçasından devam edilir.
+    `retentionDays` temizliği parçaları da tanır.
+  - `console: LogLevel`: konsol için ayrı seviye (ör. `"warn"`); dosya ve tampon `level`'a göre çalışır. `true`/`false` eskisi gibi.
+  - `structured`: kayıt `{ time, level, message, data }` olur (`LogEntry.data?: unknown[]`); `bigint` metne, `Error` güvenli alanlarıyla,
+    döngüsel değer `inspect` metnine çevrilir.
+  - `serializeError(err)`: `Error` nesnelerinin yazılış biçimini değiştirir.
+- Test: kök paketi ve `cagdu-utilities/util`'i içe aktarmanın config okumadığı, dosya oluşturmadığı ve `process.env`'e bakmadığı doğrulanır.
+
 ### Düzeltilenler
 
 - `util.createFileLogger`: `Error` nesneleri (argümanın kendisi ya da bir nesnenin içinde) artık yalnızca `name`, `message`, `code`, `status`,

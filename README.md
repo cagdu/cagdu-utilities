@@ -468,7 +468,41 @@ logger.recent(100, "warn"); // son uyarı ve hatalar, eskiden yeniye: [{ time, l
 
 - Dosya: `log/agent-2026-10-21.log`, her satır `{"time":"2026-10-21T12:00:00.000+03:00","level":"info","message":"..."}`.
 - Yazılamazsa (izin yok, disk dolu) hata fırlatmaz; console'a bir kez uyarır.
+- `Error` nesneleri (argümanın kendisi ya da bir nesnenin içinde) yalnızca `name`, `message`, `code`, `status`, `stack` ve `cause`
+  (aynı kuralla, en çok 3 seviye) ile yazılır. `AxiosServiceError`/`AxiosError`'ın `config.headers` (`Authorization`, API anahtarları)
+  ve istek gövdesi dosyaya, `recent()`'a ve konsola düşmez.
+- İçe aktarmak yan etkisizdir (config okumaz, dosya oluşturmaz, `process.env`'e bakmaz); dizin ilk log satırında oluşturulur.
+  Logger'ı ortam değişkenleri ve config yüklenmeden önce kurmak güvenlidir.
 - `cagd-log` her satırda dosyanın tamamını okuyup yeniden yazdığı için uzun çalışan servislerde yavaşlar ve kütüphaneden kalkacak.
+
+| Seçenek          | Varsayılan  | Açıklama                                                                                                                       |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `dir`            | (zorunlu)   | Log dizini; göreli yollar çalışma dizinine göre.                                                                               |
+| `prefix`         | `"app"`     | Dosya adı öneki.                                                                                                               |
+| `retentionDays`  | `30`        | Kaç günlük dosya tutulur (gün içi parçalar dahil).                                                                             |
+| `level`          | `"info"`    | Bunun altındaki kayıtlar yazılmaz, tampona girmez.                                                                             |
+| `console`        | `true`      | `true`: `level` ve üstü konsola da gider. `false`: hiç. Bir seviye (ör. `"warn"`): konsola yalnızca o ve üstü; dosya ve tampon `level`'a göre. |
+| `bufferSize`     | `500`       | `recent()` için bellekte tutulan kayıt sayısı.                                                                                 |
+| `maxBytes`       | sınırsız    | Bir dosyanın en fazla boyutu. Aşılacaksa `<prefix>-YYYY-MM-DD.1.log`, `.2.log` ... açılır. Süreç yeniden başlarsa o günün son parçasından devam eder. |
+| `maxFilesPerDay` | sınırsız    | `maxBytes` ile: bir günde en fazla kaç parça; aşılırsa o günün en eski parçası silinir.                                        |
+| `structured`     | `false`     | `true`: kayıt `{ time, level, message, data }`; ilk argüman metinse `message`, kalanlar `data` dizisi (`jq` ile sorgulanabilir). |
+| `serializeError` | güvenli alanlar | `(err) => unknown`: `Error`'ların nasıl yazılacağı. Döndürdüğü olduğu gibi yazılır; gizli alan koymamak çağıranın sorumluluğu. |
+
+`structured: true` iken `bigint` metne, `Error` yukarıdaki kuralla çevrilir; JSON'a çevrilemeyen (döngüsel) değer `inspect` metni olarak
+yazılır. Konsol çıktısı her iki biçimde de tek satır metindir. Seçenek verilmezse satır biçimi değişmez.
+
+API sunucusu örneği: dosyaya `info` ve üstü JSON alanlarıyla, `docker logs`'a yalnızca uyarı ve hatalar, günde en çok 5 × 20 MB:
+
+```ts
+import { util } from "cagdu-utilities";
+
+export const logger = util.createFileLogger({ dir: "log", prefix: "api", level: "info", console: "warn", maxBytes: 20 * 1024 * 1024, maxFilesPerDay: 5, structured: true });
+util.setLogger(logger);
+
+logger.info("sipariş oluşturuldu", { orderId: 42, userId: 7n });
+// {"time":"...","level":"info","message":"sipariş oluşturuldu","data":[{"orderId":42,"userId":"7"}]}
+// jq 'select(.level == "error") | .data' log/api-2026-12-22*.log
+```
 
 ### Ortam değişkenleri (`util.env`)
 
