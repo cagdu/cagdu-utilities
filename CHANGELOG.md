@@ -4,6 +4,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/)'a dayanır. 0.x 
 
 ## [Unreleased]
 
+### Düzeltilenler
+
+- `util.createFileLogger`: `Error` nesneleri (argümanın kendisi ya da bir nesnenin içinde) artık yalnızca `name`, `message`, `code`, `status`,
+  `stack` ve `cause` (aynı kuralla, en çok 3 seviye) ile yazılır. Önceden `log.error("...", err)` bir `AxiosServiceError`/`AxiosError`'ın
+  `config.headers` alanını (`Authorization`, API anahtarları) ve istek gövdesini dosyaya, `recent()` tamponuna ve konsola yazıyordu.
+
 ## [0.3.0] - 2026-10-21
 
 Tek dosyalık derleme (`bun build --compile`) desteği ve uzun süre çalışan servisler için dosya logger'ı.

@@ -11,6 +11,29 @@ const path = require("node:path");
 const { dist, tmpDir } = require("./helpers");
 
 const { util } = dist("index");
+const { AxiosServiceError } = dist("services/http/Axios.Service");
+const { AxiosError } = require("axios");
+
+/** Başlığında gizli jeton olan, AxiosServiceError'a sarılmış bir axios hatası. */
+function secretAxiosError() {
+	const config = { url: "/x", method: "post", headers: { Authorization: "Bearer gizli-123", "X-Api-Key": "gizli-123" }, data: '{"password":"gizli-123"}' };
+	const response = { status: 401, statusText: "Unauthorized", headers: {}, config, data: { error: "no" } };
+	const axiosErr = new AxiosError("Request failed with status code 401", "ERR_BAD_REQUEST", config, { headers: config.headers }, response);
+	return new AxiosServiceError("test", axiosErr, true);
+}
+
+/** console.log/warn/error çıktısını yakalar. */
+function captureConsole(fn) {
+	const out = [];
+	const original = { log: console.log, warn: console.warn, error: console.error };
+	for (const k of Object.keys(original)) console[k] = (...a) => out.push({ k, text: a.join(" ") });
+	try {
+		fn();
+	} finally {
+		Object.assign(console, original);
+	}
+	return out;
+}
 
 /** Yerel saatle sabit bir an. */
 const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h, 0, 0);
@@ -123,5 +146,48 @@ describe("util.createFileLogger", () => {
 		}
 		assert.equal(logger.recent().length, 2);
 		assert.equal(warnings.length, 1);
+	});
+
+	describe("hata nesneleri", () => {
+		test("AxiosServiceError başlıkları ve gövdeyi sızdırmaz; message, code, status ve yığın yazılır", () => {
+			const out = captureConsole(() => {
+				make({ console: true });
+				const err = secretAxiosError();
+				logger.error("istek başarısız:", err);
+				logger.warn({ ctx: { list: [err.details] } });
+			});
+			const file = lines(path.join(dir, "app-2026-10-21.log"))
+				.map(r => r.message)
+				.join("\n");
+			assert.doesNotMatch(fs.readFileSync(path.join(dir, "app-2026-10-21.log"), "utf8"), /gizli-123/);
+			const memory = logger
+				.recent()
+				.map(e => e.message)
+				.join("\n");
+			const shown = out.map(o => o.text).join("\n");
+			for (const text of [file, memory, shown]) {
+				assert.doesNotMatch(text, /gizli-123/);
+				assert.match(text, /Request failed with status code 401/);
+				assert.match(text, /\n\s+at /);
+				assert.match(text, /ERR_BAD_REQUEST/);
+				assert.match(text, /401/);
+			}
+			const [first] = lines(path.join(dir, "app-2026-10-21.log"));
+			assert.match(first.message, /^istek başarısız: (Error \[AxiosServiceError\]|AxiosServiceError): Request failed with status code 401\n/);
+			assert.match(first.message, /\[cause\]: (Error \[AxiosError\]|AxiosError): Request failed/);
+		});
+
+		test("cause en çok 3 seviye yazılır; döngüsel nesne süreci düşürmez", () => {
+			make();
+			let err = new Error("e0");
+			for (let i = 1; i <= 5; i++) err = new Error(`e${i}`, { cause: err });
+			const loop = { err };
+			loop.self = loop;
+			logger.error(loop);
+			const [row] = lines(path.join(dir, "app-2026-10-21.log"));
+			for (const m of ["e5", "e4", "e3", "e2"]) assert.match(row.message, new RegExp(`Error: ${m}`));
+			assert.doesNotMatch(row.message, /Error: e1/);
+			assert.match(row.message, /\[Circular/);
+		});
 	});
 });
